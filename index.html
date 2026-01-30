@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Weather App</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        background-color: darkslategray;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        font-family: Arial, sans-serif;
+        color: white;
+      }
+
+      .nav-bar {
+        background-color: slategray;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100px;
+      }
+
+      .nav-box {
+        display: flex;
+        gap: 30px;
+      }
+
+      #nav-input {
+        background-color: slategray;
+        border: 1px solid white;
+        padding: 8px 12px;
+        color: white;
+        outline: none;
+      }
+
+      input::placeholder {
+        color: white;
+      }
+
+      .nav-button {
+        padding: 8px 16px;
+        border: none;
+        cursor: pointer;
+      }
+
+      .main-box {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .weather-container {
+        display: flex;
+        gap: 30px;
+        color: white;
+        padding: 20px 24px;
+        border-radius: 18px;
+        background-color: #224549;
+        min-width: 320px;
+      }
+
+      .temperature {
+        font-size: 32px;
+        font-weight: bold;
+      }
+
+      .location-data .location {
+        font-size: 20px;
+        font-weight: 600;
+      }
+
+      .date-time {
+        font-size: 12px;
+        margin-top: 4px;
+      }
+
+      .weather-status {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+      }
+
+      .weather-status img {
+        width: 56px;
+        height: 56px;
+      }
+
+      .condition {
+        font-size: 14px;
+      }
+
+      .status {
+        text-align: center;
+        padding: 8px 0 16px;
+        font-size: 13px;
+      }
+
+      .status.error {
+        color: #fca5a5;
+      }
+
+      .status.info {
+        color: #bfdbfe;
+      }
+
+      .status.success {
+        color: #bbf7d0;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="nav-bar">
+        <div class="nav-box">
+          <input type="text" placeholder="enter city" id="nav-input" />
+          <button class="nav-button" id="searchBtn">Search</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-box">
+      <div class="weather-container">
+        <div class="temperature" id="temp">-- °C</div>
+
+        <div class="location-data">
+          <div class="location" id="city">City</div>
+          <div class="date-time">
+            <span class="time" id="time">--:--</span>
+            <span class="day" id="day">Day</span>
+            <span class="date" id="date">--.--.----</span>
+          </div>
+        </div>
+
+        <div class="weather-status">
+          <div class="icon">
+            <img id="icon" src="" alt="" style="display:none;" />
+          </div>
+          <div class="condition" id="condition">Condition</div>
+        </div>
+      </div>
+    </main>
+
+    <div class="status info" id="statusMsg">
+      Type a city name and press Enter or Search.
+    </div>
+
+    <script>
+      const API_KEY = "16416a2822a04067a0042906262301";
+      const BASE_URL = "https://api.weatherapi.com/v1/current.json";
+
+      const input = document.getElementById("nav-input");
+      const searchBtn = document.getElementById("searchBtn");
+      const statusMsg = document.getElementById("statusMsg");
+
+      const tempEl = document.getElementById("temp");
+      const cityEl = document.getElementById("city");
+      const timeEl = document.getElementById("time");
+      const dayEl = document.getElementById("day");
+      const dateEl = document.getElementById("date");
+      const iconImg = document.getElementById("icon");
+      const conditionEl = document.getElementById("condition");
+
+      function setStatus(message, type = "info") {
+        statusMsg.textContent = message;
+        statusMsg.className = "status " + type;
+      }
+
+      function formatDateParts(localtimeStr) {
+        // WeatherAPI returns "YYYY-MM-DD HH:MM"
+        const dt = new Date(localtimeStr.replace(" ", "T"));
+        const optionsTime = {
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: true,
+        };
+        const timeStr = dt.toLocaleTimeString("en-GB", optionsTime);
+        const dayStr = dt.toLocaleDateString("en-GB", { weekday: "long" });
+        const dateStr = dt
+          .toLocaleDateString("en-GB")
+          .replace(/\//g, "."); // DD.MM.YYYY
+
+        return { timeStr, dayStr, dateStr };
+      }
+
+      async function fetchWeather(query) {
+        if (!query) {
+          setStatus("Please enter a city or place name.", "error");
+          return;
+        }
+
+        setStatus("Fetching weather...", "info");
+
+        const url =
+          BASE_URL +
+          `?key=${API_KEY}&q=${encodeURIComponent(query)}&aqi=no`;
+
+        try {
+          const res = await fetch(url);
+          if (!res.ok) {
+            if (res.status === 400 || res.status === 404) {
+              setStatus("Location not found. Try another name.", "error");
+            } else if (res.status === 401) {
+              setStatus("API key problem. Check your WeatherAPI key.", "error");
+            } else {
+              setStatus(`Error ${res.status}. Please try again.`, "error");
+            }
+            return;
+          }
+
+          const data = await res.json();
+          if (!data.location || !data.current) {
+            setStatus("Unexpected response from API.", "error");
+            return;
+          }
+
+          renderWeather(data);
+          setStatus(`Showing weather for "${data.location.name}".`, "success");
+        } catch (err) {
+          setStatus("Network error. Check your internet connection.", "error");
+        }
+      }
+
+      function renderWeather(data) {
+        const loc = data.location;
+        const cur = data.current;
+
+        const { timeStr, dayStr, dateStr } = formatDateParts(loc.localtime);
+
+        tempEl.textContent = Math.round(cur.temp_c) + " °C";
+        cityEl.textContent = loc.name;
+        timeEl.textContent = timeStr;
+        dayEl.textContent = dayStr;
+        dateEl.textContent = dateStr;
+
+        conditionEl.textContent = cur.condition.text;
+        const iconUrl = "https:" + cur.condition.icon;
+        iconImg.src = iconUrl;
+        iconImg.alt = cur.condition.text;
+        iconImg.style.display = "block";
+      }
+
+      function handleSearch() {
+        const q = input.value.trim();
+        fetchWeather(q);
+      }
+
+      searchBtn.addEventListener("click", handleSearch);
+      input.addEventListener("keypress", (e) => {
+        if (e.key === "Enter") handleSearch();
+      });
+
+      // initial example
+      fetchWeather("London");
+    </script>
+  </body>
+</html>
